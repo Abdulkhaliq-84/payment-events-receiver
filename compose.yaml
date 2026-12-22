@@ -1,4 +1,6 @@
-# PostgreSQL for running the service on a laptop. The tests start their own.
+# On a laptop:
+#   docker compose up -d --wait db              PostgreSQL only, for `npm run start:dev`
+#   docker compose --profile app up --build     the whole service, from the production image
 services:
   db:
     image: postgres:18-alpine
@@ -12,3 +14,23 @@ services:
       test: pg_isready -U app -d payments
       interval: 1s
       retries: 30
+
+  migrate:
+    profiles: [app]
+    build: .
+    image: payment-events-receiver
+    command: npm run migrate
+    environment: &env
+      WEBHOOK_SECRET: whsec_wathba_task
+      DATABASE_URL: postgresql://app:app@db:5432/payments
+    depends_on:
+      db: { condition: service_healthy }
+
+  service:
+    profiles: [app]
+    image: payment-events-receiver
+    environment: *env
+    ports:
+      - '127.0.0.1:8080:8080'
+    depends_on:
+      migrate: { condition: service_completed_successfully }
