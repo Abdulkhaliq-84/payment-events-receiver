@@ -77,6 +77,9 @@ and 404. So anyone who knows a payment id can read its status and amount. That i
 test data. **With real payments it would not be:** ids like `pay_1042` can be guessed, so the read would sit
 behind an API key or Cloud Run's own IAM check.
 
+In the same way, the webhook secret is in this repository because the brief publishes it and asks for that exact
+value on the deployed service. A real secret would be random and only ever in Secret Manager.
+
 ## Agent mistakes
 
 Recorded when found.
