@@ -1,6 +1,8 @@
 # Notes
 
-> **Status: not deployed yet.** The Google Cloud project is waiting for a billing account.
+> **Status: built and tested, not deployed yet.** Google requires Saudi billing addresses to buy through its local
+> reseller, whose sign-up only offered my personal account a form for companies. The deploy scripts are written but
+> have not run on Google Cloud.
 
 ## What I checked, and how
 
