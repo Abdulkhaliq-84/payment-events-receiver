@@ -32,7 +32,7 @@ curl localhost:8080/payments/pay_1042
 
 `./deploy/smoke.sh http://localhost:8080` goes further: it signs its own events and sends them late and twice.
 
-Stop it, and delete its data, with `docker compose --profile app down`.
+Stop it, and delete its data, with `docker compose --profile app down --volumes`.
 
 ## Run the tests
 
