@@ -1,11 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import pg from 'pg';
 import type { KnownType, PaymentEvent } from './payment-event.js';
 import type { StoredEvent } from './payment-state.js';
 
 @Injectable()
 export class PaymentEventsRepository {
-  constructor(private readonly pool: pg.Pool) {}
+  // Named explicitly: tsc writes pg.Pool as Object in the metadata Nest reads.
+  constructor(@Inject(pg.Pool) private readonly pool: pg.Pool) {}
 
   /**
    * Stores an event once. The primary key decides, so any number of simultaneous copies still

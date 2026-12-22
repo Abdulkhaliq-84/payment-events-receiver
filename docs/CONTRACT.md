@@ -65,3 +65,17 @@ Extra fields are allowed and ignored.
 | a `paid` event exists | `paid` |
 | a `failed` event exists | `failed` |
 | otherwise | `created` |
+
+## Where each requirement is proved
+
+| The brief says | Test |
+|---|---|
+| `POST` stores one JSON event | `payments.spec`: accepts the brief's example |
+| Signature over the raw body; its example matches | `signature.spec`; `payments.spec`: signs the bytes as sent |
+| 200, 401, 400 | `payments.spec`: `POST /webhooks/payments` |
+| `amount` in halalas | `payment-event.spec`: fractions and strings are refused |
+| `GET` returns this exact shape, or 404 | `payments.spec`: `GET /payments/{payment_id}` |
+| The five statuses and their transitions | `payment-state.spec`: the lifecycle in the brief |
+| Refunded in one part or several | `payment-state.spec`: until the refunds add up |
+| Provider and network behave as in real life | `payments.spec`: late, repeated, simultaneous and conflicting events, database down |
+| The deployed program is the tested one | `startup.spec`: runs the build |

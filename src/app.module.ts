@@ -1,4 +1,4 @@
-import { Module, type OnApplicationShutdown } from '@nestjs/common';
+import { Inject, Module, type OnApplicationShutdown } from '@nestjs/common';
 import pg from 'pg';
 import { CONFIG, loadConfig, type Config } from './config.js';
 import { createPool } from './database.js';
@@ -19,7 +19,8 @@ import { WebhookController } from './payments/webhook.controller.js';
   ],
 })
 export class AppModule implements OnApplicationShutdown {
-  constructor(private readonly pool: pg.Pool) {}
+  // Named explicitly: tsc writes pg.Pool as Object in the metadata Nest reads.
+  constructor(@Inject(pg.Pool) private readonly pool: pg.Pool) {}
 
   /** Runs after the HTTP server has finished its open requests. */
   async onApplicationShutdown() {

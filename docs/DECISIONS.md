@@ -65,6 +65,13 @@ The service only knows `DATABASE_URL`, so moving to Neon changes a secret, not c
 The brief says two endpoints and nothing else. Cloud Run checks that the port opens, and the deploy script
 sends a real signed event and reads it back, which proves more.
 
+## D9. Reading a payment needs no credentials
+
+The brief asks for a service open to the internet, with no accounts, and gives `GET` only two answers: 200
+and 404. So anyone who knows a payment id can read its status and amount. That is acceptable for this task's
+test data. **With real payments it would not be:** ids like `pay_1042` can be guessed, so the read would sit
+behind an API key or Cloud Run's own IAM check.
+
 ## Agent mistakes
 
 Recorded when found.
@@ -72,3 +79,4 @@ Recorded when found.
 | # | Mistake | How it was caught | Fix |
 |---|---|---|---|
 | 1 | The plan answered a refund-only payment with `amount: null` and a guessed status | The owner's review of the plan, checked against the brief's response shape | D4 |
+| 2 | 92 tests passed, and so did 14 deliberate breakages, but `node dist/main.js` crashed at startup: `tsc` writes the type `pg.Pool` as `Object` in the metadata Nest injects from, while the test runner compiles it differently | Starting the built program by hand and sending the brief's example with curl | The pool is injected by name, and `test/startup.spec.ts` runs the built program |
