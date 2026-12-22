@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import pg from 'pg';
 import { inject } from 'vitest';
 import {
@@ -85,6 +86,22 @@ describe('POST /webhooks/payments', () => {
       expect(response.status).toBe(200);
     },
   );
+
+  it('checks the signature on the bytes received, before any decompression', async () => {
+    const zipped = gzipSync(
+      JSON.stringify(paymentEvent('paid', newPaymentId(), 100)),
+    );
+    const post = async (encoding: string, signature = sign(zipped)) =>
+      (
+        await service.post(zipped, {
+          'content-encoding': encoding,
+          'x-signature': signature,
+        })
+      ).status;
+    expect(await post('gzip')).toBe(400); // Signed by the provider, but not JSON.
+    expect(await post('gzip', 'wrong')).toBe(401);
+    expect(await post('bogus', 'wrong')).toBe(401);
+  });
 
   it('answers 413 to a body over 256 KiB', async () => {
     expect((await service.post('x'.repeat(256 * 1024 + 1))).status).toBe(413);

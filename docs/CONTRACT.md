@@ -12,7 +12,8 @@ Checks run in this order; the first that fails gives the answer.
 | Event is committed to PostgreSQL | 5xx, so the provider retries |
 | Otherwise | **200** `{"received":true}` |
 
-The `Content-Type` header is not checked: the signature already proves who sent the bytes.
+The `Content-Type` and `Content-Encoding` headers are ignored: the signature proves who sent the bytes, and
+a compressed body is not JSON.
 
 **A valid event**
 
@@ -50,6 +51,8 @@ Extra fields are allowed and ignored.
 |---|---|
 | `payment_not_found` | no event of a known type names this payment |
 | `payment_incomplete` | only refunds have arrived, so the payment's amount is not known yet |
+
+A path that is not valid URL encoding, such as `/payments/%zz`, gets the web framework's own 400.
 
 **How the state is derived**, from every stored event of the payment, whatever order they arrived in:
 
