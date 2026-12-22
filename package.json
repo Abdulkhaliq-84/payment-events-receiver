@@ -12,7 +12,7 @@
     "build": "nest build",
     "start": "node dist/main.js",
     "start:dev": "nest start --watch --env-file .env",
-    "migrate": "node-pg-migrate up --migrations-dir migrations --migration-file-language sql",
+    "migrate": "node-pg-migrate up --migrations-dir migrations",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
     "lint": "oxlint --type-aware src/ test/",

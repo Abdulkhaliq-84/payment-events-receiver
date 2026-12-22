@@ -1,0 +1,14 @@
+# PostgreSQL for running the service on a laptop. The tests start their own.
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: payments
+    ports:
+      - '127.0.0.1:55432:5432'
+    healthcheck:
+      test: pg_isready -U app -d payments
+      interval: 1s
+      retries: 30

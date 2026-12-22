@@ -19,6 +19,9 @@ export interface PaymentEvent {
 // Printable ASCII only: an identifier is a token, and PostgreSQL cannot store a NUL in text.
 const identifier = z.string().regex(/^[\x21-\x7e]{1,255}$/);
 
+export const isIdentifier = (text: string) =>
+  identifier.safeParse(text).success;
+
 const YEAR_10000 = Date.UTC(10000, 0);
 // zod rejects dates that do not exist; the range is what timestamptz can read back from ISO text.
 const instant = z.iso
