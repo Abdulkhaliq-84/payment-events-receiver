@@ -1,4 +1,4 @@
-import { parsePaymentEvent } from './payment-event.js';
+import { InvalidEventError, parsePaymentEvent } from './payment-event.js';
 
 const valid = {
   id: 'evt_0001',
@@ -43,7 +43,7 @@ describe('parsePaymentEvent', () => {
 
   it('converts an offset to the same instant', () => {
     const event = parse({ ...valid, created_at: '2026-12-22T13:15:30+03:00' });
-    expect(event?.occurredAt.toISOString()).toBe('2026-12-22T10:15:30.000Z');
+    expect(event.occurredAt.toISOString()).toBe('2026-12-22T10:15:30.000Z');
   });
 
   it.each([
@@ -53,13 +53,21 @@ describe('parsePaymentEvent', () => {
     ['an array', '[]'],
     ['a string', '"event"'],
   ])('rejects a body that is %s', (_, body) => {
-    expect(parsePaymentEvent(Buffer.from(body))).toBeNull();
+    expect(() => parsePaymentEvent(Buffer.from(body))).toThrow(
+      InvalidEventError,
+    );
+  });
+
+  it('names every wrong field, but not its value', () => {
+    expect(() =>
+      parse(withData({ amount: 'secret', currency: 'secret' })),
+    ).toThrow('The body is not a valid event: data.amount, data.currency');
   });
 
   it('rejects bytes that are not UTF-8', () => {
     const body = Buffer.from(JSON.stringify(valid));
     body[body.indexOf('evt_0001')] = 0xff;
-    expect(parsePaymentEvent(body)).toBeNull();
+    expect(() => parsePaymentEvent(body)).toThrow(InvalidEventError);
   });
 
   it.each([
@@ -77,11 +85,11 @@ describe('parsePaymentEvent', () => {
     ['a negative amount', withData({ amount: -1 })],
     ['a fraction of a halala', withData({ amount: 150.75 })],
     ['an amount as a string', withData({ amount: '15075' })],
-    ['an amount JavaScript rounds', withData({ amount: 2 ** 53 })],
+    ['an amount over ten billion riyals', withData({ amount: 10 ** 12 + 1 })],
     ['no currency', withData({ currency: undefined })],
     ['a lowercase currency', withData({ currency: 'sar' })],
   ])('rejects an event with %s', (_, event) => {
-    expect(parse(event)).toBeNull();
+    expect(() => parse(event)).toThrow(InvalidEventError);
   });
 
   it.each([
@@ -92,6 +100,6 @@ describe('parsePaymentEvent', () => {
     ['the year 0, which PostgreSQL refuses', '0000-01-01T00:00:00Z'],
     ['an instant past the year 9999', '9999-12-31T23:59:59-10:00'],
   ])('rejects a created_at with %s', (_, created_at) => {
-    expect(parse({ ...valid, created_at })).toBeNull();
+    expect(() => parse({ ...valid, created_at })).toThrow(InvalidEventError);
   });
 });

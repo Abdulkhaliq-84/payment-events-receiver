@@ -102,14 +102,29 @@ describe('POST /webhooks/payments', () => {
     expect((await service.read(id)).body).toMatchObject({ status: 'paid' });
   });
 
+  it('logs which field made it refuse a signed event, without its content', async () => {
+    const event = paymentEvent('paid', 'pay_secret', 1.5);
+    expect(await service.send(event)).toBe(400);
+    const line = service.logs.at(-1);
+    expect(line).toContain('data.amount');
+    expect(line).not.toContain('pay_secret');
+  });
+
+  it('logs the name of a type it does not know', async () => {
+    await service.send(
+      paymentEvent('paid', newPaymentId(), 1, { type: 'payment.new' }),
+    );
+    expect(service.logs.at(-1)).toContain('payment.new');
+  });
+
   it('stores the extremes that validation allows', async () => {
     const id = '~'.repeat(255);
-    const event = paymentEvent('paid', id, Number.MAX_SAFE_INTEGER, {
+    const event = paymentEvent('paid', id, 10 ** 12, {
       created_at: '9999-12-31T23:59:59.999Z',
     });
     expect(await service.send(event)).toBe(200);
     expect((await service.read(id)).body).toMatchObject({
-      amount: Number.MAX_SAFE_INTEGER,
+      amount: 10 ** 12,
     });
   });
 });
@@ -129,6 +144,13 @@ describe('GET /payments/{payment_id}', () => {
         currency: 'SAR',
       },
     });
+  });
+
+  it('answers in the currency of the payment', async () => {
+    const id = newPaymentId();
+    const data = { payment_id: id, amount: 100, currency: 'USD' };
+    await service.send(paymentEvent('paid', id, 100, { data }));
+    expect((await service.read(id)).body).toMatchObject({ currency: 'USD' });
   });
 
   it.each([newPaymentId(), '%00', 'a%20b', 'x'.repeat(300)])(
@@ -207,21 +229,88 @@ describe('a provider and a network as they are in real life', () => {
     });
   });
 
-  it('keeps the first of two different events with one id, and logs it', async () => {
-    const id = newPaymentId();
-    const first = paymentEvent('paid', id, 100);
-    await service.send(first);
-    const second = { ...first, data: { ...first.data, amount: 999 } };
-    expect(await service.send(second)).toBe(200);
-    expect((await service.read(id)).body).toMatchObject({ amount: 100 });
-    expect(service.logs.join('\n')).toContain(first.id);
-  });
+  it.each<[string, { data?: object }]>([
+    ['type', { type: 'payment.failed' } as object],
+    ['created_at', { created_at: '2020-01-01T00:00:00Z' } as object],
+    ['payment_id', { data: { payment_id: 'pay_other' } }],
+    ['amount', { data: { amount: 999 } }],
+    ['currency', { data: { currency: 'USD' } }],
+  ])(
+    'keeps the first of two events with one id and a different %s, and logs it',
+    async (_, change) => {
+      const id = newPaymentId();
+      const first = paymentEvent('paid', id, 100);
+      await service.send(first);
+      const before = await service.read(id);
+      const second = {
+        ...first,
+        ...change,
+        data: { ...first.data, ...change.data },
+      };
+      expect(await service.send(second)).toBe(200);
+      expect(await service.read(id)).toEqual(before);
+      expect(service.logs.join('\n')).toContain(first.id);
+    },
+  );
 
   it('does not log a conflict for an identical copy', async () => {
     const event = paymentEvent('paid', newPaymentId(), 100);
     await service.send(event);
     await service.send(event);
     expect(service.logs.join('\n')).not.toContain(event.id);
+  });
+
+  it('takes the later of two payments by provider time, not by arrival', async () => {
+    const id = newPaymentId();
+    const at = (minute: number) => ({
+      created_at: `2026-12-22T10:0${minute}:00Z`,
+    });
+    await service.send(paymentEvent('paid', id, 200, at(2)));
+    await service.send(paymentEvent('paid', id, 100, at(1)));
+    expect((await service.read(id)).body).toMatchObject({ amount: 200 });
+  });
+
+  it('counts every event of a payment with many', async () => {
+    const id = newPaymentId();
+    await service.send(paymentEvent('paid', id, 1000));
+    await Promise.all(
+      Array.from({ length: 60 }, () =>
+        service.send(paymentEvent('refunded', id, 1)),
+      ),
+    );
+    expect((await service.read(id)).body).toMatchObject({
+      refunded_amount: 60,
+    });
+  });
+
+  it('answers 5xx when the connection dies during the insert, and the retry counts once', async () => {
+    const id = newPaymentId();
+    const event = paymentEvent('paid', id, 100);
+    // Another transaction holds the same event id, so the insert has to wait and can be cut.
+    const blocker = await db.connect();
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query(
+        `INSERT INTO payment_events (event_id, type, occurred_at, raw_body)
+         VALUES ($1, 'payment.x', now(), '')`,
+        [event.id],
+      );
+      const answer = service.send(event);
+      await vi.waitFor(async () => {
+        const { rowCount } = await db.query(
+          `SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+           WHERE wait_event_type = 'Lock' AND query LIKE 'INSERT INTO payment_events%'`,
+        );
+        expect(rowCount).toBe(1);
+      });
+      expect(await answer).toBeGreaterThanOrEqual(500);
+    } finally {
+      await blocker.query('ROLLBACK');
+      blocker.release();
+    }
+    expect(await service.send(event)).toBe(200);
+    expect(await storedRows('event_id', event.id)).toHaveLength(1);
+    expect((await service.read(id)).body).toMatchObject({ status: 'paid' });
   });
 
   it('answers 5xx when the database is down, so the provider retries', async () => {

@@ -99,12 +99,17 @@ describe('derivePaymentState', () => {
       ).toMatchObject({ amount: 90, warnings: ['amounts_disagree'] });
     });
 
+    it('takes the amount created over the one that failed', () => {
+      expect(
+        derive(event('created', 100, 1), event('failed', 90, 2)),
+      ).toMatchObject({ status: 'failed', amount: 100 });
+    });
+
     it('takes the latest of two events of one type', () => {
-      expect(derive(event('paid', 100, 1), event('paid', 90, 2))).toMatchObject(
-        {
+      for (const type of ['paid', 'created', 'failed'] as const)
+        expect(derive(event(type, 100, 1), event(type, 90, 2))).toMatchObject({
           amount: 90,
-        },
-      );
+        });
     });
 
     it('breaks a tie by event id', () => {
@@ -174,6 +179,18 @@ describe('derivePaymentState', () => {
         warnings: ['refund_in_another_currency'],
       });
     });
+
+    it.each(['created', 'failed'] as const)(
+      'takes a refund in another currency as proof that a %s payment was paid',
+      (type) => {
+        expect(
+          derive(
+            event(type, 100),
+            event('refunded', 100, 1, { currency: 'USD' }),
+          ),
+        ).toMatchObject({ status: 'paid', amount: 100, refundedAmount: 0 });
+      },
+    );
 
     it('stays exact where floating point riyals would not', () => {
       // 0.1 + 0.2 !== 0.3 in riyals.

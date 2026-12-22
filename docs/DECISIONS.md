@@ -33,6 +33,9 @@ can never succeed, and some providers then switch the endpoint off. "Accepted" i
 stored, so the event can be used once its type is supported. It must still look like an event, so a
 `type` that is not a dotted name is a 400.
 
+Supporting such a type later takes a migration that fills its three columns from `raw_body` before the table's
+check is extended to it.
+
 ## D4. Only a refund has arrived: 404 `payment_incomplete`
 
 The first plan was `200` with `amount: null` and `partially_refunded`. Rejected, for two reasons: the brief
@@ -43,11 +46,13 @@ payment is known but cannot be described yet. The refund is stored and counts as
 ## D5. Refunds larger than the payment are reported as they are
 
 Status `refunded`, `refunded_amount` the true sum, and a warning in the log. Capping the figure would hide
-a real problem at the provider. Refusing the event would depend on arrival order.
+a real problem at the provider. Refusing the event would depend on arrival order. The warning is written when the
+payment is read, because that is when its state is worked out.
 
 ## D6. Currencies are never added together
 
-A refund in another currency is stored, left out of the sum, and logged as a warning.
+A refund in another currency is stored, left out of the sum, and logged as a warning. It still proves that the
+payment was paid (D2).
 
 ## D7. Hosted PostgreSQL: Cloud SQL, with Neon as the fallback
 
@@ -80,3 +85,5 @@ Recorded when found.
 |---|---|---|---|
 | 1 | The plan answered a refund-only payment with `amount: null` and a guessed status | The owner's review of the plan, checked against the brief's response shape | D4 |
 | 2 | 92 tests passed, and so did 14 deliberate breakages, but `node dist/main.js` crashed at startup: `tsc` writes the type `pg.Pool` as `Object` in the metadata Nest injects from, while the test runner compiles it differently | Starting the built program by hand and sending the brief's example with curl | The pool is injected by name, and `test/startup.spec.ts` runs the built program |
+| 3 | A refund in another currency was left out of the sum and then forgotten, so a payment that had been paid and refunded was reported as `failed` or `created` | The independent data audit, which compared the code with D2 | Any refund proves the payment; two tests |
+| 4 | The tests missed a version that answered 200 after losing the event to a dropped connection, because "database down" only covered a refused one | The same audit, by breaking the code in ways the author had not thought of | A test cuts the connection during the insert, then retries |

@@ -34,11 +34,12 @@ export function derivePaymentState(events: StoredEvent[]): PaymentState | null {
     .filter((e) => e.currency === currency)
     .reduce((sum, e) => sum + e.amount, 0);
 
-  // Strongest evidence first: only a paid payment can be refunded, and a paid one did not fail.
+  // Strongest evidence first: only a paid payment can be refunded, whatever the refund's currency,
+  // and a paid one did not fail.
   let status: PaymentState['status'] = 'created';
   if (refundedAmount >= amount) status = 'refunded';
   else if (refundedAmount > 0) status = 'partially_refunded';
-  else if (paid) status = 'paid';
+  else if (paid || refunds.length > 0) status = 'paid';
   else if (failed) status = 'failed';
 
   const warnings: string[] = [];

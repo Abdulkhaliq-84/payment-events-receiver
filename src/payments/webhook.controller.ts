@@ -10,7 +10,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { CONFIG, type Config } from '../config.js';
-import { parsePaymentEvent } from './payment-event.js';
+import {
+  InvalidEventError,
+  parsePaymentEvent,
+  type PaymentEvent,
+} from './payment-event.js';
 import { PaymentEventsRepository } from './payment-events.repository.js';
 import { isValidSignature } from './signature.js';
 
@@ -35,14 +39,28 @@ export class WebhookController {
     if (!isValidSignature(rawBody, signature, this.config.webhookSecret))
       throw new UnauthorizedException('The signature does not match');
 
-    const event = parsePaymentEvent(rawBody);
-    if (!event) throw new BadRequestException('The body is not a valid event');
+    const event = this.parse(rawBody);
 
     const outcome = await this.events.store(event, rawBody);
     if (outcome === 'conflict')
       this.logger.warn(
         `event ${event.id} arrived again with different content; kept the first`,
       );
+    if (outcome === 'stored' && !event.payment)
+      this.logger.warn(
+        `event ${event.id} has a type this service does not know: ${event.type}`,
+      );
     return { received: true };
+  }
+
+  /** Our provider signed it, so a refusal is logged: the state may be missing something. */
+  private parse(rawBody: Buffer): PaymentEvent {
+    try {
+      return parsePaymentEvent(rawBody);
+    } catch (error) {
+      if (!(error instanceof InvalidEventError)) throw error;
+      this.logger.warn(`refused a signed event. ${error.message}`);
+      throw new BadRequestException(error.message);
+    }
   }
 }

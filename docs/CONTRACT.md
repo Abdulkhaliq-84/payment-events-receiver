@@ -8,7 +8,7 @@ Checks run in this order; the first that fails gives the answer.
 |---|---|
 | Body is at most 256 KiB | 413 |
 | `X-Signature` equals the lowercase hex HMAC-SHA256 of the raw body, keyed with `WEBHOOK_SECRET` | 401 |
-| Body is valid UTF-8 JSON and a valid event (below) | 400 |
+| Body is valid UTF-8 JSON and a valid event (below) | 400, naming the wrong fields; also logged |
 | Event is committed to PostgreSQL | 5xx, so the provider retries |
 | Otherwise | **200** `{"received":true}` |
 
@@ -20,7 +20,7 @@ The `Content-Type` header is not checked: the signature already proves who sent 
 |---|---|
 | `id` | 1–255 printable ASCII characters, no spaces |
 | `type` | a dotted name such as `payment.paid`, at most 100 characters |
-| `created_at` | a real ISO 8601 date and time with `Z` or an offset, from 1970 on |
+| `created_at` | a real date and time as in the brief, with `Z` or an offset like `+03:00`, from 1970 on; read to the millisecond |
 | `data` | an object |
 
 For the four types the brief lists, `data` also needs:
@@ -28,13 +28,13 @@ For the four types the brief lists, `data` also needs:
 | Field | Rule |
 |---|---|
 | `payment_id` | same rule as `id` |
-| `amount` | a whole number of halalas, 1 to 2^53−1; not a string |
+| `amount` | a whole number of halalas, from 1 to 10^12; not a string |
 | `currency` | three capital letters |
 
 Extra fields are allowed and ignored.
 
-- **A type we do not know yet** (`payment.disputed`) is stored and answered 200. It never changes a payment's state.
-- **The same `id` again** is answered 200 and changes nothing. If its content differs, the first one stored stands and a warning is logged.
+- **A type we do not know yet** (`payment.disputed`) is stored, logged and answered 200. It never changes a payment's state.
+- **The same `id` again** is answered 200 and changes nothing. If a field above differs, the first one stored stands and a warning is logged.
 
 ## `GET /payments/{payment_id}`
 
@@ -62,7 +62,7 @@ Extra fields are allowed and ignored.
 |---|---|
 | refunds ≥ amount | `refunded` |
 | refunds > 0 | `partially_refunded` |
-| a `paid` event exists | `paid` |
+| a `paid` event exists, or a refund in another currency | `paid` |
 | a `failed` event exists | `failed` |
 | otherwise | `created` |
 

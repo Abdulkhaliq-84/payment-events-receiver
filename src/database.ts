@@ -6,7 +6,7 @@ export function createPool(connectionString: string): pg.Pool {
     connectionString,
     // Small on purpose: Cloud Run runs several instances against one small database.
     max: 5,
-    // Fail while the provider is still waiting, so it hears a 5xx and retries.
+    // Bounded, so a stuck database becomes a 5xx and the provider retries.
     connectionTimeoutMillis: 5_000,
     statement_timeout: 5_000,
     query_timeout: 6_000,
